@@ -41,7 +41,7 @@ const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, logarithmic
 const Qn = +settings.quality;
 // phones/tablets have far less GPU memory: same look, lighter buffers
 const MOB = IS_TOUCH;
-renderer.setPixelRatio(Math.min(window.devicePixelRatio, MOB ? [1, 1, 1.25, 1.5][Qn] : Qn >= 3 ? 2 : Qn === 2 ? 1.5 : 1));
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, MOB ? [1, 1, 1.15, 1.3][Qn] : Qn >= 3 ? 2 : Qn === 2 ? 1.5 : 1));
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -54,7 +54,7 @@ const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerH
 scene.add(camera);
 
 // ما بعد المعالجة: MSAA + Bloom + ACES
-const rt = new THREE.WebGLRenderTarget(window.innerWidth, window.innerHeight, { type: THREE.HalfFloatType, samples: MOB ? (Qn >= 3 ? 2 : 0) : Qn >= 2 ? 4 : 0 });
+const rt = new THREE.WebGLRenderTarget(window.innerWidth, window.innerHeight, { type: THREE.HalfFloatType, samples: MOB ? 0 : Qn >= 2 ? 4 : 0 });
 const composer = new EffectComposer(renderer, rt);
 composer.setPixelRatio(renderer.getPixelRatio());
 composer.addPass(new RenderPass(scene, camera));
@@ -84,7 +84,7 @@ composer.addPass(grade);
 // الشمس
 const sun = new THREE.DirectionalLight(0xfff2e0, 3.2);
 sun.castShadow = true;
-const SH = MOB ? (Qn >= 2 ? 2048 : 1024) : Qn >= 3 ? 4096 : Qn === 2 ? 2048 : 1024;
+const SH = MOB ? [1024, 1024, 1536, 2048][Qn] : Qn >= 3 ? 4096 : Qn === 2 ? 2048 : 1024;
 sun.shadow.mapSize.set(SH, SH);
 sun.shadow.camera.left = -110; sun.shadow.camera.right = 110; sun.shadow.camera.top = 110; sun.shadow.camera.bottom = -110;
 sun.shadow.camera.near = 10; sun.shadow.camera.far = 4000;
@@ -307,7 +307,7 @@ function choosePlayerStand(LY) {
   return best;
 }
 function populateAirport(apData, LY, isDep) {
-  const q = MOB ? Math.min(+settings.quality, 2) : +settings.quality;
+  const q = MOB ? 1 : +settings.quality;
   const r = rng(Math.abs(apData.x | 0) + 77);
   const others = Object.keys(LIVERIES).filter((k) => k !== settings.livery);
   if (isDep) playerStand = choosePlayerStand(LY);
@@ -334,7 +334,7 @@ function populateAirport(apData, LY, isDep) {
 }
 
 function buildWorld() {
-  const q = MOB ? Math.min(+settings.quality, 2) : +settings.quality;
+  const q = MOB ? 1 : +settings.quality;
   buildTerrain(scene, TEX, q);
   nile = buildNile(scene);
   city = buildCity(scene, q);
