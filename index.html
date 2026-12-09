@@ -1,0 +1,241 @@
+<!DOCTYPE html>
+<html lang="en" dir="ltr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>EgAir Flight Simulator</title>
+<meta name="claude:search" content="A 3D airliner flight simulator in the browser. Pick a departure and arrival airport, push back from the gate, take off and let the autopilot fly and land. Cockpit and chase views over real airport layouts with runways, taxiways and terminals.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>✈️</text></svg>">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#060b12">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="stylesheet" href="style.css">
+<script type="importmap">
+{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js", "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/" } }
+</script>
+</head>
+<body>
+<canvas id="view"></canvas>
+
+<div id="loading" class="screen">
+  <div class="brand"><span class="logo">✈</span><h1>EgAir <small>FLIGHT SIMULATOR</small></h1></div>
+  <div class="bar"><div id="loadbar"></div></div>
+  <div id="loadtxt">Loading textures...</div>
+</div>
+
+<!-- Flight planner -->
+<div id="menu" class="screen hidden">
+  <div class="menu-card">
+    <div class="brand"><span class="logo">✈</span><h1>EgAir <small>FLIGHT PLANNER</small></h1></div>
+    <div class="grid">
+      <section>
+        <h3>Route</h3>
+        <label class="fld"><span>Departure</span><select id="selDep"></select></label>
+        <label class="fld"><span>Arrival</span><select id="selArr"></select></label>
+        <div id="routeCard" class="route-card"></div>
+        <h3>Start position</h3>
+        <div class="seg" data-name="start"><button data-v="gate">Gate (cold &amp; dark)</button><button data-v="runway">Runway</button><button data-v="approach">Final approach</button></div>
+      </section>
+      <section>
+        <h3>Time of day</h3>
+        <div class="seg" data-name="time"><button data-v="real">Real time (live)</button><button data-v="day">Day</button><button data-v="sunset">Sunset</button><button data-v="night">Night</button></div>
+        <h3>Weather</h3>
+        <div class="seg" data-name="weather"><button data-v="0">Clear</button><button data-v="1">Scattered</button><button data-v="2">Overcast</button></div>
+        <div class="seg" data-name="wind"><button data-v="0">Calm</button><button data-v="1">Light wind</button><button data-v="2">Gusty + turbulence</button></div>
+        <h3>Graphics</h3>
+        <div class="seg" data-name="quality"><button data-v="1">Medium</button><button data-v="2">High</button><button data-v="3">Ultra</button></div>
+        <h3>Livery</h3>
+        <div class="seg" data-name="livery"><button data-v="egair">EgAir</button><button data-v="nile">NileJet</button><button data-v="red">Pharaoh</button><button data-v="green">DeltaNile</button></div>
+      </section>
+    </div>
+    <div class="actions">
+      <button id="btnStart" class="primary">Start flight ✈</button>
+      <button id="btnHelp">Controls &amp; guide</button>
+      <button id="btnResume" class="hidden">Resume</button>
+    </div>
+    <p class="tip">Press <kbd>H</kbd> in flight for all controls · <kbd>C</kbd> change camera · <kbd>Esc</kbd> pause<br><small>Airport layouts © OpenStreetMap contributors (ODbL) · Textures &amp; HDRI: Poly Haven (CC0)</small></p>
+  </div>
+</div>
+
+<div id="help" class="screen hidden">
+  <div class="help-card">
+    <button class="close" id="helpClose">✕</button>
+    <h2>Pilot's guide</h2>
+    <div class="touch-help">
+      <h4>Touch controls</h4>
+      <div class="th-grid">
+        <div><b>Left stick</b><span>Pitch &amp; roll. Pull down to raise the nose.</span></div>
+        <div><b>◀ RUDDER ▶</b><span>Steer on the ground (nose wheel) and the tug during pushback. Rudder in the air.</span></div>
+        <div><b>Thrust lever</b><span>Drag up for power: IDLE → CL → FLX → TOGA. After Reverse, it controls reverse thrust.</span></div>
+        <div><b>Brake / Gear / Flaps</b><span>Hold BRAKE to stop. GEAR toggles the landing gear, FLAP − / + sets flaps.</span></div>
+        <div><b>Autopilot</b><span>Once airborne, tap AUTOPILOT: it flies the route, descends, captures the ILS and lands by itself.</span></div>
+        <div><b>Systems ▦</b><span>Engines, pushback, parking brake, lights, spoilers, reverse, approach, autothrust and autopilot targets.</span></div>
+        <div><b>Top bar</b><span>Checklist · camera · instruments · time speed · fullscreen · this guide · menu.</span></div>
+        <div><b>Screen</b><span>Drag to look around, pinch to zoom.</span></div>
+      </div>
+      <h4>Quick flight from the gate</h4>
+      <ol class="steps"><li>Systems → Beacon, then Park brake (release) and Pushback.</li><li>During pushback: Systems → Engines. Steer with the rudder buttons, then Pushback again to stop.</li><li>FLAP + twice, Systems → Spoilers (arm), push the thrust lever to ~25% and taxi to the runway.</li><li>Lights on, thrust lever to the top (TOGA), pull the stick down gently at 145 kt.</li><li>GEAR up, then tap AUTOPILOT. Use ⏩ to speed up time in cruise.</li></ol>
+    </div>
+    <div class="help-cols">
+      <div>
+        <h4>Flight controls</h4>
+        <table>
+          <tr><td><kbd>↓</kbd> / <kbd>S</kbd></td><td>Pull — nose up</td></tr>
+          <tr><td><kbd>↑</kbd> / <kbd>W</kbd></td><td>Push — nose down</td></tr>
+          <tr><td><kbd>←</kbd><kbd>→</kbd> / <kbd>A</kbd><kbd>D</kbd></td><td>Roll left / right</td></tr>
+          <tr><td><kbd>Q</kbd> / <kbd>E</kbd></td><td>Rudder + nose-wheel steering on the ground</td></tr>
+          <tr><td><kbd>R</kbd> / <kbd>F</kbd></td><td>Thrust up / down</td></tr>
+          <tr><td><kbd>F1</kbd> / <kbd>F4</kbd></td><td>Idle / TOGA thrust</td></tr>
+          <tr><td><kbd>]</kbd> / <kbd>[</kbd></td><td>Flaps extend / retract</td></tr>
+          <tr><td><kbd>G</kbd></td><td>Landing gear</td></tr>
+          <tr><td><kbd>/</kbd></td><td>Speed brakes: arm → extend → retract</td></tr>
+        </table>
+        <h4>Ground</h4>
+        <table>
+          <tr><td><kbd>I</kbd></td><td>Engine start (APU → ENG 2 → ENG 1) / shutdown</td></tr>
+          <tr><td><kbd>B</kbd></td><td>Pushback (steer with Q / E)</td></tr>
+          <tr><td><kbd>Space</kbd></td><td>Wheel brakes (hold)</td></tr>
+          <tr><td><kbd>P</kbd></td><td>Parking brake</td></tr>
+          <tr><td><kbd>T</kbd></td><td>Reverse thrust (then R)</td></tr>
+        </table>
+      </div>
+      <div>
+        <h4>Autopilot &amp; flight management</h4>
+        <table>
+          <tr><td><kbd>Z</kbd></td><td>Autopilot. With a flight plan it engages <b>NAV</b>: flies the route, climbs, cruises, descends, configures flaps/gear, captures the ILS and <b>auto-lands</b></td></tr>
+          <tr><td><kbd>X</kbd></td><td>Autothrust</td></tr>
+          <tr><td><kbd>N</kbd></td><td>Approach mode (ILS) at the destination</td></tr>
+          <tr><td><kbd>V</kbd></td><td>Basic modes: heading / altitude hold</td></tr>
+          <tr><td><kbd>,</kbd> <kbd>.</kbd> · <kbd>;</kbd> <kbd>'</kbd> · <kbd>-</kbd> <kbd>=</kbd></td><td>Heading · altitude · speed targets</td></tr>
+          <tr><td><kbd>Y</kbd></td><td>Simulation rate ×1 / ×2 / ×4 / ×8 / ×16 (in cruise)</td></tr>
+        </table>
+        <h4>View</h4>
+        <table>
+          <tr><td><kbd>C</kbd> / <kbd>1</kbd>-<kbd>6</kbd></td><td>Cockpit · Chase · Tower · Wing · Fly-by · Cabin</td></tr>
+          <tr><td>Mouse drag / wheel</td><td>Look around / zoom</td></tr>
+          <tr><td><kbd>L</kbd> / <kbd>Shift+L</kbd></td><td>Landing lights / beacon + strobes</td></tr>
+          <tr><td><kbd>M</kbd> · <kbd>U</kbd> · <kbd>H</kbd> · <kbd>Esc</kbd></td><td>ND range · hide HUD · help · pause</td></tr>
+        </table>
+      </div>
+    </div>
+    <h4>A complete flight</h4>
+    <ol class="steps">
+      <li>At the gate: <kbd>Shift+L</kbd> beacon, <kbd>P</kbd> release parking brake, <kbd>B</kbd> pushback.</li>
+      <li>During pushback press <kbd>I</kbd> to start the engines. <kbd>B</kbd> to stop the tug.</li>
+      <li>Flaps 2 with <kbd>]</kbd> twice, arm spoilers <kbd>/</kbd>, taxi with ~25% thrust (<kbd>R</kbd>), steer with <kbd>Q</kbd>/<kbd>E</kbd>.</li>
+      <li>On the runway: <kbd>L</kbd> lights, <kbd>F4</kbd> TOGA, rotate gently with <kbd>↓</kbd> at 145 kt.</li>
+      <li>Once airborne press <kbd>Z</kbd>: the autopilot takes you to your destination and lands. Use <kbd>Y</kbd> to speed up the cruise.</li>
+      <li>After touchdown the autobrake stops the aircraft — <kbd>T</kbd> + <kbd>R</kbd> for reverse thrust if you like.</li>
+    </ol>
+  </div>
+</div>
+
+<div id="hud" class="hidden">
+  <div id="topbar"><span id="camName"></span><span id="simRate"></span><span id="fps"></span></div>
+  <div id="flightBar"></div>
+  <div id="warnbar"></div>
+  <div id="msg"></div>
+  <div id="panel">
+    <div class="row"><b>IAS</b><span id="hIas">0</span><i>kt</i></div>
+    <div class="row"><b>ALT</b><span id="hAlt">0</span><i>ft</i></div>
+    <div class="row"><b>V/S</b><span id="hVs">0</span><i>fpm</i></div>
+    <div class="row"><b>HDG</b><span id="hHdg">0</span><i>°</i></div>
+    <div class="row"><b>GS</b><span id="hGs">0</span><i>kt</i></div>
+    <div class="sep"></div>
+    <div class="row"><b>Thrust</b><div class="thr"><div id="hThr"></div></div><span id="hThrTxt">0%</span></div>
+    <div class="row"><b>N1</b><span id="hN1">0 / 0</span><i>%</i></div>
+    <div class="row"><b>Flaps</b><span id="hFlaps">0</span></div>
+    <div class="chips">
+      <span id="cGear">GEAR</span><span id="cBrk">BRK</span><span id="cSpl">SPLR</span><span id="cRev">REV</span><span id="cAp">AP</span><span id="cAthr">A/THR</span><span id="cPush">PUSH</span>
+    </div>
+  </div>
+  <div id="glass">
+    <canvas id="miniPfd" width="512" height="512"></canvas>
+    <canvas id="miniNd" width="512" height="512"></canvas>
+  </div>
+  <div id="guide"></div>
+  <div id="cabinMask"></div>
+</div>
+
+<div id="crash" class="screen hidden">
+  <div class="menu-card small">
+    <h2 id="crashTitle">CRASH</h2>
+    <p id="crashTxt"></p>
+    <div class="actions"><button id="btnRetry" class="primary">Try again</button><button id="btnMenu2">Flight planner</button></div>
+  </div>
+</div>
+
+<div id="touch" class="hidden">
+  <div id="mStrip">
+    <div><small>IAS</small><b id="mIas">0</b></div>
+    <div><small>ALT</small><b id="mAlt">0</b></div>
+    <div><small>V/S</small><b id="mVs">0</b></div>
+    <div><small>HDG</small><b id="mHdg">000</b></div>
+    <div><small>FLAPS</small><b id="mFlp">UP</b></div>
+    <div class="st" id="mState"></div>
+  </div>
+  <div id="tTop">
+    <button class="ib" data-act="guide" data-ic="list" aria-label="Checklist"></button>
+    <button class="ib" data-k="KeyC" data-ic="cam" aria-label="Camera"></button>
+    <button class="ib" data-act="glass" data-ic="gauge" aria-label="Instruments"></button>
+    <button class="ib" data-k="KeyY" data-ic="ff" aria-label="Time"></button>
+    <button class="ib" data-act="fs" data-ic="full" aria-label="Fullscreen"></button>
+    <button class="ib" data-act="help" data-ic="help" aria-label="Guide"></button>
+    <button class="ib" data-act="menu" data-ic="menu" aria-label="Menu"></button>
+  </div>
+  <div id="stickZone"><div class="cross"></div><div id="stickKnob"></div></div>
+  <div id="rudder">
+    <button data-hold="KeyQ" data-ic="left" aria-label="Steer left"></button>
+    <span>RUDDER<br>STEER</span>
+    <button data-hold="KeyE" data-ic="right" aria-label="Steer right"></button>
+  </div>
+  <div id="quick">
+    <button data-hold="Space" class="red" data-ic="brake"><i>BRAKE</i></button>
+    <button data-k="KeyG" id="qGear" data-ic="gear"><i>GEAR</i></button>
+    <div class="pair"><button data-k="BracketLeft" data-ic="minus"><i>FLAP</i></button><button data-k="BracketRight" data-ic="plus"><i>FLAP</i></button></div>
+    <button data-k="KeyZ" id="qAp" class="ap" data-ic="ap"><i>AUTOPILOT</i></button>
+    <button data-act="sheet" data-ic="grid"><i>SYSTEMS</i></button>
+  </div>
+  <div id="thrZone">
+    <div class="marks"><span>TOGA</span><span>FLX</span><span>CL</span><span></span><span>IDLE</span></div>
+    <div id="thrTrack"><div id="thrFill"></div><div id="thrHandle"><span id="thrPct">0</span></div></div>
+    <div class="lbl">THRUST</div>
+  </div>
+  <div id="sheet" class="hidden">
+    <div class="sheet-card">
+      <div class="sheet-head"><b>Aircraft systems</b><button data-act="sheet" data-ic="x" class="ib sm" aria-label="Close"></button></div>
+      <div class="tiles">
+        <button data-k="KeyI" id="sEng" data-ic="fan"><i>Engines</i><small>start / stop</small></button>
+        <button data-k="KeyB" id="sPush" data-ic="truck"><i>Pushback</i><small>tug on / off</small></button>
+        <button data-k="KeyP" id="sPark" data-ic="park"><i>Park brake</i><small>set / release</small></button>
+        <button data-k="Slash" id="sSpl" data-ic="spoiler"><i>Spoilers</i><small>arm / extend</small></button>
+        <button data-k="KeyT" id="sRev" data-ic="rev"><i>Reverse</i><small>on ground</small></button>
+        <button data-k="KeyL" data-shift="1" id="sBcn" data-ic="beacon"><i>Beacon</i><small>+ strobes</small></button>
+        <button data-k="KeyL" id="sLnd" data-ic="light"><i>Landing lts</i><small>+ taxi</small></button>
+        <button data-k="KeyN" id="sAppr" data-ic="ils"><i>Approach</i><small>ILS + autoland</small></button>
+        <button data-k="KeyX" id="sAthr" data-ic="athr"><i>A/THR</i><small>autothrust</small></button>
+        <button data-k="KeyV" data-ic="hdg"><i>HDG / ALT</i><small>basic AP</small></button>
+        <button data-k="KeyM" data-ic="radar"><i>ND range</i><small>map zoom</small></button>
+        <button data-k="KeyU" data-ic="eye"><i>HUD</i><small>show / hide</small></button>
+      </div>
+      <div class="sheet-sub">Autopilot targets</div>
+      <div class="adj">
+        <div><span>HDG <b id="aHdg">000</b></span><button data-rep="Comma" data-ic="minus"></button><button data-rep="Period" data-ic="plus"></button></div>
+        <div><span>ALT <b id="aAlt">0</b></span><button data-rep="Semicolon" data-ic="minus"></button><button data-rep="Quote" data-ic="plus"></button></div>
+        <div><span>SPD <b id="aSpd">0</b></span><button data-rep="Minus" data-ic="minus"></button><button data-rep="Equal" data-ic="plus"></button></div>
+        <div><span>TUG</span><button data-hold="KeyF" data-ic="minus"></button><button data-hold="KeyR" data-ic="plus"></button></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div id="rotate">
+  <div class="rot-ic"><svg viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><rect x="20" y="8" width="24" height="44" rx="5"/><path d="M29 46h6"/><path d="M50 30a16 16 0 0 1-8 18" /><path d="M42 44l0 5 5 0"/></svg></div>
+  <b>Rotate your phone</b>
+  <span>EgAir is played in landscape</span>
+</div>
+
+<script type="module" src="src/main.js"></script>
+</body>
+</html>
