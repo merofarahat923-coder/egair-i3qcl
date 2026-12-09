@@ -216,3 +216,4 @@ body.touch .touch-help { display: block; }
 .th-grid b { display: block; color: #7cc4ff; margin-bottom: 2px; }
 .th-grid span { color: #b8c8d8; }
 body.touch .help-card { padding: 16px 18px; }
+.menu-note { margin-bottom: 12px; padding: 10px 14px; border-radius: 12px; background: rgba(255,170,40,.15); border: 1px solid rgba(255,190,80,.45); color: #ffd99a; font-size: 13px; text-align: center; }

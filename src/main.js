@@ -28,6 +28,9 @@ const IS_TOUCH = 'ontouchstart' in window || navigator.maxTouchPoints > 0;
 const settings = Object.assign({ start: 'gate', time: 'real', weather: '1', wind: '0', quality: '3', livery: 'egair', dep: 'HECA', arr: 'OMDB' }, saved);
 if (!['gate', 'runway', 'approach'].includes(settings.start)) settings.start = 'gate';
 if (IS_TOUCH && !saved.quality) settings.quality = '1';
+// crash guard: if the last build never reached a stable frame (e.g. a phone ran out of GPU memory), fall back to Medium
+let crashedQ = null;
+try { crashedQ = localStorage.getItem('egair.building'); if (crashedQ && +crashedQ > 1) { settings.quality = '1'; saved.quality = '1'; localStorage.setItem('egair.settings', JSON.stringify({ ...saved, quality: '1' })); } localStorage.removeItem('egair.building'); } catch {}
 let autoStart = false;
 try { autoStart = sessionStorage.getItem('egair.autostart') === '1'; sessionStorage.removeItem('egair.autostart'); } catch {}
 const $ = (id) => document.getElementById(id);
@@ -36,7 +39,9 @@ const $ = (id) => document.getElementById(id);
 const canvas = $('view');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, logarithmicDepthBuffer: true, powerPreference: 'high-performance', stencil: false });
 const Qn = +settings.quality;
-renderer.setPixelRatio(Math.min(window.devicePixelRatio, Qn >= 3 ? 2 : Qn === 2 ? 1.5 : 1));
+// phones/tablets have far less GPU memory: same look, lighter buffers
+const MOB = IS_TOUCH;
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, MOB ? [1, 1, 1.25, 1.5][Qn] : Qn >= 3 ? 2 : Qn === 2 ? 1.5 : 1));
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -49,7 +54,7 @@ const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerH
 scene.add(camera);
 
 // ما بعد المعالجة: MSAA + Bloom + ACES
-const rt = new THREE.WebGLRenderTarget(window.innerWidth, window.innerHeight, { type: THREE.HalfFloatType, samples: Qn >= 2 ? 4 : 0 });
+const rt = new THREE.WebGLRenderTarget(window.innerWidth, window.innerHeight, { type: THREE.HalfFloatType, samples: MOB ? (Qn >= 3 ? 2 : 0) : Qn >= 2 ? 4 : 0 });
 const composer = new EffectComposer(renderer, rt);
 composer.setPixelRatio(renderer.getPixelRatio());
 composer.addPass(new RenderPass(scene, camera));
@@ -79,7 +84,7 @@ composer.addPass(grade);
 // الشمس
 const sun = new THREE.DirectionalLight(0xfff2e0, 3.2);
 sun.castShadow = true;
-const SH = Qn >= 3 ? 4096 : Qn === 2 ? 2048 : 1024;
+const SH = MOB ? (Qn >= 2 ? 2048 : 1024) : Qn >= 3 ? 4096 : Qn === 2 ? 2048 : 1024;
 sun.shadow.mapSize.set(SH, SH);
 sun.shadow.camera.left = -110; sun.shadow.camera.right = 110; sun.shadow.camera.top = 110; sun.shadow.camera.bottom = -110;
 sun.shadow.camera.near = 10; sun.shadow.camera.far = 4000;
@@ -302,7 +307,7 @@ function choosePlayerStand(LY) {
   return best;
 }
 function populateAirport(apData, LY, isDep) {
-  const q = +settings.quality;
+  const q = MOB ? Math.min(+settings.quality, 2) : +settings.quality;
   const r = rng(Math.abs(apData.x | 0) + 77);
   const others = Object.keys(LIVERIES).filter((k) => k !== settings.livery);
   if (isDep) playerStand = choosePlayerStand(LY);
@@ -329,7 +334,7 @@ function populateAirport(apData, LY, isDep) {
 }
 
 function buildWorld() {
-  const q = +settings.quality;
+  const q = MOB ? Math.min(+settings.quality, 2) : +settings.quality;
   buildTerrain(scene, TEX, q);
   nile = buildNile(scene);
   city = buildCity(scene, q);
@@ -1174,6 +1179,7 @@ async function start() {
     $('menu').classList.add('hidden'); $('loading').classList.remove('hidden');
     setLoad(1, `Building ${airportById(settings.dep).name} and ${airportById(settings.arr).name}...`);
     await new Promise((r) => setTimeout(r, 50));
+    try { localStorage.setItem('egair.building', settings.quality); } catch {}
     buildWorld();
     collectMapData();
     builtWith = { ...settings };
@@ -1183,6 +1189,8 @@ async function start() {
   running = true;
   togglePause(false);
   renderer.compile(scene, camera);
+  // 6 s of stable rendering clears the crash guard
+  setTimeout(() => { try { localStorage.removeItem('egair.building'); } catch {} }, 6000);
 }
 
 (async () => {
@@ -1193,7 +1201,15 @@ async function start() {
   $('loading').classList.add('hidden');
   $('menu').classList.remove('hidden');
   if (autoStart) start();
+  if (crashedQ && +crashedQ > 1) showMenuNote('The last session at ' + ({ 2: 'High', 3: 'Ultra' }[+crashedQ]) + ' quality ran out of graphics memory on this device, so quality was set to Medium.');
 })();
+function showMenuNote(t) { const n = document.createElement('div'); n.className = 'menu-note'; n.textContent = t; document.querySelector('#menu .menu-card')?.prepend(n); }
+canvas.addEventListener('webglcontextlost', (e) => {
+  e.preventDefault();
+  try { localStorage.setItem('egair.settings', JSON.stringify({ ...settings, quality: '1' })); } catch {}
+  alert('The graphics memory of this device ran out. Quality has been set to Medium — the game will reload.');
+  location.reload();
+});
 
 // للاختبار والتطوير
 window.EGAIR = { fm, settings, setCamera, startScenario, camState, keys, airports, setRate: (r) => (simRate = r), get player() { return player; }, scene, camera, renderer, start };
