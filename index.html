@@ -71,7 +71,7 @@
         <div><b>Brake / Gear / Flaps</b><span>Hold BRAKE to stop. GEAR toggles the landing gear, FLAP − / + sets flaps.</span></div>
         <div><b>Autopilot</b><span>Once airborne, tap AUTOPILOT: it flies the route, descends, captures the ILS and lands by itself.</span></div>
         <div><b>Systems ▦</b><span>Engines, pushback, parking brake, lights, spoilers, reverse, approach, autothrust and autopilot targets.</span></div>
-        <div><b>Top bar</b><span>Checklist · camera · instruments · time speed · fullscreen · this guide · menu.</span></div>
+        <div><b>Top bar</b><span>Route map · checklist · camera · instruments · time speed · fullscreen · this guide · menu.</span></div>
         <div><b>Screen</b><span>Drag to look around, pinch to zoom.</span></div>
       </div>
       <h4>Quick flight from the gate</h4>
@@ -116,6 +116,7 @@
           <tr><td>Mouse drag / wheel</td><td>Look around / zoom</td></tr>
           <tr><td><kbd>L</kbd> / <kbd>Shift+L</kbd></td><td>Landing lights / beacon + strobes</td></tr>
           <tr><td><kbd>M</kbd> · <kbd>U</kbd> · <kbd>H</kbd> · <kbd>Esc</kbd></td><td>ND range · hide HUD · help · pause</td></tr>
+          <tr><td><kbd>K</kbd></td><td>Navigation map (route, waypoints, flown track)</td></tr>
         </table>
       </div>
     </div>
@@ -177,6 +178,7 @@
   </div>
   <div id="tTop">
     <button class="ib" data-act="guide" data-ic="list" aria-label="Checklist"></button>
+    <button class="ib" data-act="map" data-ic="map" aria-label="Route map"></button>
     <button class="ib" data-k="KeyC" data-ic="cam" aria-label="Camera"></button>
     <button class="ib" data-act="glass" data-ic="gauge" aria-label="Instruments"></button>
     <button class="ib" data-k="KeyY" data-ic="ff" aria-label="Time"></button>
@@ -230,12 +232,19 @@
   </div>
 </div>
 
+<div id="routeMap" class="hidden">
+  <canvas id="rmCanvas"></canvas>
+  <div class="rm-head"><b id="rmTitle"></b><em>Navigation map · K</em><button id="rmClose" aria-label="Close">✕</button></div>
+  <div class="rm-legend"><i class="l1"></i>Planned route <i class="l2"></i>Flown track <i class="l3"></i>Waypoint</div>
+  <div class="rm-stats" id="rmStats"></div>
+</div>
+
 <div id="rotate">
   <div class="rot-ic"><svg viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><rect x="20" y="8" width="24" height="44" rx="5"/><path d="M29 46h6"/><path d="M50 30a16 16 0 0 1-8 18" /><path d="M42 44l0 5 5 0"/></svg></div>
   <b>Rotate your phone</b>
   <span>EgAir is played in landscape</span>
 </div>
 
-<script type="module" src="src/main.js?v=6"></script>
+<script type="module" src="src/main.js?v=7"></script>
 </body>
 </html>

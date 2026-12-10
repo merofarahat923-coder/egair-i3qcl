@@ -19,6 +19,7 @@ import { createAircraft, LIVERIES, fuselageSection } from './aircraft.js';
 import { FlightModel, FLAP_NAMES } from './flight.js';
 import { buildCockpit, EYE } from './cockpit.js';
 import { loadFlightdeck, FD_EYE } from './flightdeck.js';
+import { RouteMap } from './routemap.js';
 import { drawPFD, drawND } from './instruments.js';
 import { SoundEngine } from './audio.js';
 
@@ -464,6 +465,7 @@ function startScenario(name) {
     f.turbulence = wv === 2 ? 1.6 : 0.3;
   }
   guideSteps = null;
+  rmap.reset();
   simElapsed = 0; simClockStart = Date.now(); simRate = 1;
   const D = depAp, dHdg = D.ap.hdg;
   if (name === 'gate') {
@@ -710,6 +712,7 @@ window.addEventListener('keydown', (e) => {
     case 'F3': f.ctl.throttle = Math.min(1, f.ctl.throttle + 0.1); break;
     case 'KeyM': ndRange = { 5: 10, 10: 20, 20: 40, 40: 80, 80: 5 }[ndRange]; showMsg('ND RANGE ' + ndRange + ' NM'); break;
     case 'KeyU': hudOn = !hudOn; break;
+    case 'KeyK': toggleRouteMap(); break;
   }
 });
 window.addEventListener('keyup', (e) => keys.delete(e.code));
@@ -760,6 +763,7 @@ const ICONS = {
   athr: '<path d="M7 20V9M12 20V5M17 20v-8"/><circle cx="7" cy="9" r="1.6"/><circle cx="12" cy="5" r="1.6"/><circle cx="17" cy="12" r="1.6"/>',
   hdg: '<circle cx="12" cy="12" r="9"/><path d="M12 6l3 7h-6z"/>',
   radar: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><path d="M12 12l6-6"/>',
+  map: '<path d="M9 4 3 6.5v13.5l6-2.5 6 2.5 6-2.5V4l-6 2.5z"/><path d="M9 4v13.5M15 6.5V20"/>',
   eye: '<path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
 };
 const svgIcon = (n) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${ICONS[n] || ''}</svg>`;
@@ -819,6 +823,7 @@ function setupTouch() {
       else if (act === 'glass') { glassOn = !glassOn; $('glass').classList.toggle('off', !glassOn); b.classList.toggle('on', glassOn); }
       else if (act === 'fs') { if (document.fullscreenElement || document.webkitFullscreenElement) (document.exitFullscreen || document.webkitExitFullscreen).call(document); else goLandscape(); }
       else if (act === 'help') $('help').classList.remove('hidden');
+      else if (act === 'map') toggleRouteMap();
       else if (act === 'menu') togglePause(true);
     });
   }
@@ -985,7 +990,8 @@ function updateHUD(dt, s) {
       : far / Math.max(gsKt, plan.cruiseKt) * 60 + nearNm / Math.max(Math.min(gsKt, 260), 180) * 60 + (dRem > 30 ? 6 : 0);
     const eta = new Date(simNow().getTime() + etaMin * 60000);
     s.eta = localTimeString(arrAp.ap.tz, eta);
-    $('flightBar').innerHTML = `<b>${depAp.ap.iata} → ${arrAp.ap.iata}</b> · ${Math.round(dRem)} NM · ETA ${s.eta} ${arrAp.ap.city}<br>${depAp.ap.city} ${localTimeString(depAp.ap.tz, simNow())} · ${arrAp.ap.city} ${localTimeString(arrAp.ap.tz, simNow())} · <span class="ph">${f.ap.on ? (f.ap.mode === 'NAV' ? (f.vnavPhase || 'NAV') : f.ap.mode) : f.onGround ? 'GROUND' : 'MANUAL'}</span>`;
+    lastEta = s.eta; lastRem = dRem;
+    $('flightBar').innerHTML = `<b>${depAp.ap.iata} → ${arrAp.ap.iata}</b> · ${Math.round(dRem)} NM · ETA ${s.eta} ${arrAp.ap.city} · <u class="mapLink">Map (K)</u><br>${depAp.ap.city} ${localTimeString(depAp.ap.tz, simNow())} · ${arrAp.ap.city} ${localTimeString(arrAp.ap.tz, simNow())} · <span class="ph">${f.ap.on ? (f.ap.mode === 'NAV' ? (f.vnavPhase || 'NAV') : f.ap.mode) : f.onGround ? 'GROUND' : 'MANUAL'}</span>`;
   }
 }
 
@@ -1064,6 +1070,34 @@ const clock = new THREE.Clock();
 let accum = 0, simT = 0, simRate = 1, timeAcc = 0;
 const STEP = 1 / 240;
 
+// ---------------- navigation map ----------------
+const rmap = new RouteMap($('rmCanvas'));
+$('rmClose').addEventListener('click', () => toggleRouteMap(false));
+$('flightBar').addEventListener('click', (e) => { if (e.target.closest('.mapLink')) toggleRouteMap(); });
+let mapOpen = false, rmAcc = 0, lastEta = '', lastRem = 0;
+function toggleRouteMap(force) {
+  mapOpen = force ?? !mapOpen;
+  $('routeMap').classList.toggle('hidden', !mapOpen);
+  document.querySelectorAll('[data-act="map"]').forEach((b) => b.classList.toggle('on', mapOpen));
+  if (mapOpen) drawRouteMap();
+}
+function drawRouteMap() {
+  if (!plan || !depAp || !arrAp || !fm.fms) return;
+  const f = fm, wps = f.fms.wps;
+  const fl = Math.round(f.altMSLft);
+  rmap.draw({
+    dep: depAp.toWorld(depAp.runways[0].u1 + 300, depAp.runways[0].w), arr: f.ils.thr, wps, activeWp: f.fms.wp, pos: f.pos, hdg: f.euler.hdg,
+    depAp: depAp.ap, arrAp: arrAp.ap, depId: settings.dep, arrId: settings.arr, airports: AIRPORTS,
+  });
+  const flown = Math.max(plan.nm - lastRem, 0);
+  $('rmTitle').innerHTML = `${depAp.ap.city} <span>(${depAp.ap.iata})</span> → ${arrAp.ap.city} <span>(${arrAp.ap.iata})</span>`;
+  $('rmStats').innerHTML = [
+    ['Flown', Math.round(flown) + ' NM'], ['Remaining', Math.round(lastRem) + ' NM'], ['ETA ' + arrAp.ap.city, lastEta || '—'],
+    ['Altitude', fl > 18000 ? 'FL' + String(Math.round(fl / 100)).padStart(3, '0') : fl.toLocaleString('en') + ' ft'], ['Ground speed', Math.round(f.groundSpeed * KT) + ' kt'],
+    ['Next waypoint', wps[f.fms.wp] ? wps[f.fms.wp].name.replace(/^[A-Z]{4} /, '') : arrAp.ap.iata],
+  ].map(([k, v]) => `<div><small>${k}</small><b>${v}</b></div>`).join('');
+}
+
 function frame() {
   requestAnimationFrame(frame);
   const dt = Math.min(clock.getDelta(), 0.1);
@@ -1076,6 +1110,8 @@ function frame() {
     while (accum >= STEP && n < 40 * simRate) { fm.step(STEP); accum -= STEP; n++; }
     if (accum > 0.5) accum = 0;
     simT += dt; simElapsed += dt * simRate;
+    rmap.record(simElapsed, fm.pos);
+    if (mapOpen && (rmAcc += dt) > 0.25) { rmAcc = 0; drawRouteMap(); }
     if (simRate > 1 && (fm.onGround || fm.radioAltFt < 1500 || fm.warnings.size)) simRate = 1;
     timeAcc += dt; if (timeAcc > 5) { timeAcc = 0; applyTime(); }
     // حرارة الفرامل
