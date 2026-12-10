@@ -1070,6 +1070,12 @@ const clock = new THREE.Clock();
 let accum = 0, simT = 0, simRate = 1, timeAcc = 0;
 const STEP = 1 / 240;
 
+// ---------------- auto-update: reload when a newer build is online ----------------
+const BUILD = 8;
+fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then((r) => r.json()).then((v) => {
+  if (v.build > BUILD && !running) location.replace(location.pathname + '?v=' + v.build);
+}).catch(() => {});
+
 // ---------------- navigation map ----------------
 const rmap = new RouteMap($('rmCanvas'));
 $('rmClose').addEventListener('click', () => toggleRouteMap(false));
