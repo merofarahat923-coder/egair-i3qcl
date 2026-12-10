@@ -236,7 +236,5 @@ body.touch #routeMap { inset: 8px max(8px, env(safe-area-inset-right)) 8px max(8
 body.touch .rm-stats b { font-size: 12px; } body.touch .rm-stats div { padding: 6px 8px; }
 #flightBar { pointer-events: auto; }
 #flightBar .mapLink { color: #7cc4ff; cursor: pointer; text-decoration: none; border-bottom: 1px dotted #7cc4ff; }
-#glass #miniMap { cursor: pointer; background: #07121f; }
 body.touch #flightBar .mapLink { display: none; }
-body.touch #glass canvas { width: 96px; height: 96px; }
 body.touch #guide { left: auto; right: calc(max(12px, env(safe-area-inset-right)) + 200px); transform: none; width: min(30vw, 260px); }

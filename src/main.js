@@ -1071,15 +1071,13 @@ let accum = 0, simT = 0, simRate = 1, timeAcc = 0;
 const STEP = 1 / 240;
 
 // ---------------- auto-update: reload when a newer build is online ----------------
-const BUILD = 9;
+const BUILD = 10;
 fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then((r) => r.json()).then((v) => {
   if (v.build > BUILD && !running) location.replace(location.pathname + '?v=' + v.build);
 }).catch(() => {});
 
 // ---------------- navigation map ----------------
 const rmap = new RouteMap($('rmCanvas'));
-const rmini = new RouteMap($('miniMap')); rmini.trail = rmap.trail;
-$('miniMap').addEventListener('click', () => toggleRouteMap());
 $('rmClose').addEventListener('click', () => toggleRouteMap(false));
 $('flightBar').addEventListener('click', (e) => { if (e.target.closest('.mapLink')) toggleRouteMap(); });
 let mapOpen = false, rmAcc = 0, lastEta = '', lastRem = 0;
@@ -1093,7 +1091,7 @@ function drawRouteMap(mini = false) {
   if (!plan || !depAp || !arrAp || !fm.fms) return;
   const f = fm, wps = f.fms.wps;
   const fl = Math.round(f.altMSLft);
-  (mini ? rmini : rmap).draw({
+  rmap.draw({
     dep: depAp.toWorld(depAp.runways[0].u1 + 300, depAp.runways[0].w), arr: f.ils.thr, wps, activeWp: f.fms.wp, pos: f.pos, hdg: f.euler.hdg,
     depAp: depAp.ap, arrAp: arrAp.ap, depId: settings.dep, arrId: settings.arr, airports: AIRPORTS,
   }, mini);
@@ -1120,7 +1118,7 @@ function frame() {
     if (accum > 0.5) accum = 0;
     simT += dt; simElapsed += dt * simRate;
     rmap.record(simElapsed, fm.pos);
-    if ((rmAcc += dt) > 0.4) { rmAcc = 0; if (mapOpen) drawRouteMap(); else if ($('glass').style.display !== 'none' && !$('glass').classList.contains('off')) drawRouteMap(true); }
+    if (mapOpen && (rmAcc += dt) > 0.3) { rmAcc = 0; drawRouteMap(); }
     if (simRate > 1 && (fm.onGround || fm.radioAltFt < 1500 || fm.warnings.size)) simRate = 1;
     timeAcc += dt; if (timeAcc > 5) { timeAcc = 0; applyTime(); }
     // حرارة الفرامل
