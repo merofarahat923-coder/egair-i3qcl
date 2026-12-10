@@ -57,6 +57,25 @@ function xOn(sec, z, y) {
   return s.rx * Math.sqrt(1 - c * c);
 }
 
+// standby instrument (attitude / speed / altitude)
+function drawIESI(ctx, s) {
+  const W = 256, H = 256, cx = 128, cy = 132;
+  ctx.fillStyle = '#000'; ctx.fillRect(0, 0, W, H);
+  ctx.save(); ctx.beginPath(); ctx.rect(40, 30, 176, 196); ctx.clip();
+  ctx.translate(cx, cy); ctx.rotate(-(s.roll || 0) * Math.PI / 180);
+  const py = (s.pitch || 0) * 3.2;
+  ctx.fillStyle = '#2f7fd6'; ctx.fillRect(-200, -400 + py, 400, 400);
+  ctx.fillStyle = '#8a5a2b'; ctx.fillRect(-200, py, 400, 400);
+  ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(-200, py); ctx.lineTo(200, py); ctx.stroke();
+  for (let p = -20; p <= 20; p += 10) if (p) { ctx.beginPath(); ctx.moveTo(-20, py - p * 3.2); ctx.lineTo(20, py - p * 3.2); ctx.stroke(); }
+  ctx.restore();
+  ctx.strokeStyle = '#ffd400'; ctx.lineWidth = 5; ctx.beginPath(); ctx.moveTo(cx - 50, cy); ctx.lineTo(cx - 18, cy); ctx.moveTo(cx + 18, cy); ctx.lineTo(cx + 50, cy); ctx.stroke();
+  ctx.fillStyle = '#000'; ctx.fillRect(0, 0, 40, H); ctx.fillRect(216, 0, 40, H);
+  ctx.fillStyle = '#fff'; ctx.font = 'bold 20px monospace'; ctx.textAlign = 'center';
+  ctx.fillText(Math.round(s.ias || 0), 20, cy + 7); ctx.fillText(Math.round((s.alt || 0) / 100), 236, cy + 7);
+  ctx.fillStyle = '#0f0'; ctx.font = '14px monospace'; ctx.fillText('1013', cx, 248);
+}
+
 export function buildCockpit(fuselageSection) {
   const g = new THREE.Group();
   g.name = 'cockpit';
@@ -451,10 +470,27 @@ export function buildCockpit(fuselageSection) {
 
   g.traverse((o) => { if (o.isMesh || o.isInstancedMesh) { o.receiveShadow = true; o.castShadow = !(o.material && (o.material.isMeshBasicMaterial || o.material.transparent)); } });
 
-  let acc = 0;
+  let acc = 0, deck = null;
+  const iesi = makeScreen(256, 256);
   return {
     group: g, screens,
+    // swap the procedural cockpit for the detailed flight deck model
+    useDeck(d) {
+      deck = d;
+      for (const c of [...g.children]) if (!c.isLight) c.visible = false;
+      g.add(d.root);
+      const scr = (tex) => new THREE.MeshBasicMaterial({ map: tex, toneMapped: false });
+      for (const [k, node] of Object.entries(d.screenNodes)) {
+        if (!node) continue;
+        if (k === 'ewd2') { node.visible = false; continue; }
+        const src = k === 'iesi' ? iesi : screens[k];
+        const t = new THREE.CanvasTexture(src.c); t.colorSpace = THREE.SRGBColorSpace; t.flipY = false; t.anisotropy = 8;
+        src.deckTex = t;
+        node.material = scr(t); node.castShadow = false;
+      }
+    },
     update(dt, s, ndRange) {
+      if (deck) deck.pose(s);
       for (const st of sticks) { st.rotation.x = -s.pitchIn * 0.28; st.rotation.z = -s.rollIn * 0.28; }
       levers.forEach((l) => { l.rotation.x = s.reverse ? 0.75 - s.throttle * 0.3 : 0.45 - s.throttle * 0.9; });
       flapLever.position.z = -16.08 + s.flapIdx * 0.04;
@@ -474,6 +510,10 @@ export function buildCockpit(fuselageSection) {
       drawEWD(screens.ewd.ctx, s); screens.ewd.tex.needsUpdate = true;
       drawSD(screens.sd.ctx, s); screens.sd.tex.needsUpdate = true;
       drawFCU(screens.fcu.ctx, s); screens.fcu.tex.needsUpdate = true;
+      if (deck) {
+        for (const k of ['pfd', 'pfd2', 'nd', 'nd2', 'ewd', 'sd']) if (screens[k].deckTex) screens[k].deckTex.needsUpdate = true;
+        drawIESI(iesi.ctx, s); if (iesi.deckTex) iesi.deckTex.needsUpdate = true;
+      }
     },
   };
 }

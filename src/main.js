@@ -18,6 +18,7 @@ import { AIRPORTS, airportById, apToWorld, genericLayout, planFlight, localTimeS
 import { createAircraft, LIVERIES, fuselageSection } from './aircraft.js';
 import { FlightModel, FLAP_NAMES } from './flight.js';
 import { buildCockpit, EYE } from './cockpit.js';
+import { loadFlightdeck, FD_EYE } from './flightdeck.js';
 import { drawPFD, drawND } from './instruments.js';
 import { SoundEngine } from './audio.js';
 
@@ -359,6 +360,12 @@ function buildWorld() {
   scene.add(player.root);
   cockpit = buildCockpit(fuselageSection);
   cockpit.group.visible = false;
+  {
+    const ck = cockpit;
+    loadFlightdeck('assets/cockpit/', { castShadow: !MOB, anisotropy: MOB ? 2 : 8, lowTex: MOB })
+      .then((d) => { ck.useDeck(d); ck.eye = FD_EYE; })
+      .catch((e) => console.warn('flight deck model not loaded, using built-in cockpit', e));
+  }
   player.model.add(cockpit.group);
   tug = buildTug(); tug.visible = false; player.model.add(tug);
   world = true;
@@ -557,7 +564,7 @@ function updateCamera(dt) {
   camera.near = inside || m === 'cabin' ? 0.05 : 0.5;
   if (m === 'cockpit') {
     const q = player.root.quaternion;
-    camera.position.copy(EYE).applyQuaternion(q).add(player.root.position);
+    camera.position.copy(cockpit.eye || EYE).applyQuaternion(q).add(player.root.position);
     // حركة الرأس مع التسارع والاهتزاز على الأرض والمطبات
     const acc = fm.vel.clone().sub(camState.prevVel || fm.vel).multiplyScalar(1 / Math.max(dt, 0.001));
     camState.prevVel = fm.vel.clone();
@@ -926,7 +933,7 @@ function instrumentState() {
     eng: f.engines, fuel: f.fuel, flapPos: f.flapPos, flapIdx: f.flapIdx, flapName: FLAP_NAMES[f.flapIdx],
     parkBrake: f.parkBrake, spoilerArmed: f.spoilerArmed, spoilerHandle: f.spoilerHandle, apu: f.apu.n > 95, lights: f.lights, pushback: f.pushback, warnings: f.warnings,
     gear: f.gear, gearHandle: f.gearHandle, comp: f.comp, brakeTemp: f.brakeTemp || [20, 20], mass: f.mass, spoiler: f.spoiler, reverser: f.reverser, steer: f.steerAngle * RAD,
-    pitchIn: f.ctl.pitch, rollIn: f.ctl.roll, throttle: f.ctl.throttle, reverse: f.reverse, night,
+    pitchIn: f.ctl.pitch, rollIn: f.ctl.roll, steerIn: clamp(f.steerAngle / 1.3, -1, 1), throttle: f.ctl.throttle, reverse: f.reverse, night,
     vnavPhase: f.vnavPhase, retard: f.ap.retard, autoland: f.ap.on && f.ap.autoland,
     rwyLines, apLabels, route: f.fms?.wps, activeWp: f.fms?.wp, destId: settings.arr, destNm: f.distToDest() / 1852, eta: '',
   };
