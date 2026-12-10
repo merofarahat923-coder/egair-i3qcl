@@ -10,7 +10,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 import { DEG, RAD, KT, FT, clamp, lerp, approach, rng } from './util.js';
 import { loadTextures } from './textures.js';
-import { buildTerrain, buildNile, buildCity, buildPyramids, buildClouds, getHeight, AIRPORT_ELEV_FT, FAR, TEXO, PATCHES, inCairo, buildFarGround, buildPatch, buildSea, buildTown, waterMaterial } from './world.js';
+import { buildTerrain, buildNile, buildCity, buildPyramids, buildClouds, getHeight, AIRPORT_ELEV_FT, FAR, TEXO, PATCHES, inCairo, buildFarGround, buildPatch, buildSea, buildTown, waterMaterial , EARTH } from './world.js';
 import { buildAirport, CAIRO_LAYOUT } from './airport.js';
 import { loadOsm, osmLayout } from './osmAirport.js';
 const OSM = {};
@@ -122,6 +122,13 @@ function findSun(tex) {
 async function loadAll() {
   setLoad(0.02, 'Loading high-resolution runway and desert textures...');
   TEX = await loadTextures(renderer, (p) => setLoad(0.05 + p * 0.6));
+  // satellite base map + land/water mask for the whole flying region
+  try {
+    const tl = new THREE.TextureLoader(), sfx = MOB ? '_m' : '';
+    const [em, ew] = await Promise.all([tl.loadAsync('assets/earth/color' + sfx + '.jpg'), tl.loadAsync('assets/earth/water' + sfx + '.png')]);
+    em.colorSpace = THREE.SRGBColorSpace; em.anisotropy = MOB ? 2 : 8; ew.anisotropy = MOB ? 2 : 4;
+    EARTH.map.value = em; EARTH.water.value = ew; EARTH.on.value = 1;
+  } catch (e) { console.warn('satellite map not loaded', e); }
   setLoad(0.7, 'Loading HDRI sky...');
   const loader = new RGBELoader().setDataType(THREE.FloatType);
   for (const [k, f] of [['day', 'sky.hdr'], ['sunset', 'sunset.hdr']]) {
@@ -394,7 +401,7 @@ function applyTime(force) {
       scene.background = new THREE.Color(0x02040a);
       scene.environmentIntensity = 0.06;
       sun.color.setHex(0x9db4ff); sun.intensity = 0.12;
-      scene.fog = new THREE.FogExp2(0x05070c, 0.000032);
+      scene.fog = new THREE.FogExp2(0x05070c, 0.000032); scene.fog.base = 0.000032;
       bloom.strength = 0.85; bloom.threshold = 0.6; bloom.radius = 0.55;
       renderer.toneMappingExposure = 1.15;
       stars.visible = true; hemi.intensity = 0.05;
@@ -405,7 +412,7 @@ function applyTime(force) {
       sun.intensity = t === 'sunset' ? 2.6 : 3.4;
       const fc = h.horizon.clone(); fc.multiplyScalar(t === 'sunset' ? 0.9 : 0.95);
       const hsl = {}; fc.getHSL(hsl); fc.setHSL(hsl.h, hsl.s * 0.8, Math.min(0.85, hsl.l));
-      scene.fog = new THREE.FogExp2(fc, settings.weather === '2' ? 0.00005 : 0.000027);
+      scene.fog = new THREE.FogExp2(fc, settings.weather === '2' ? 0.00005 : 0.000027); scene.fog.base = scene.fog.density;
       bloom.strength = 0.22; bloom.threshold = 0.95; bloom.radius = 0.4;
       renderer.toneMappingExposure = t === 'sunset' ? 1.0 : 0.92;
       stars.visible = false; hemi.intensity = 0;
@@ -1071,7 +1078,7 @@ let accum = 0, simT = 0, simRate = 1, timeAcc = 0;
 const STEP = 1 / 240;
 
 // ---------------- auto-update: reload when a newer build is online ----------------
-const BUILD = 10;
+const BUILD = 11;
 fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then((r) => r.json()).then((v) => {
   if (v.build > BUILD && !running) location.replace(location.pathname + '?v=' + v.build);
 }).catch(() => {});
@@ -1121,6 +1128,8 @@ function frame() {
     if (mapOpen && (rmAcc += dt) > 0.3) { rmAcc = 0; drawRouteMap(); }
     if (simRate > 1 && (fm.onGround || fm.radioAltFt < 1500 || fm.warnings.size)) simRate = 1;
     timeAcc += dt; if (timeAcc > 5) { timeAcc = 0; applyTime(); }
+    // the air thins out with height: far less haze when looking down from cruise altitude
+    if (scene.fog && scene.fog.base) scene.fog.density = scene.fog.base * (0.28 + 0.72 * Math.exp(-Math.max(camera.position.y, 0) / 3500));
     // حرارة الفرامل
     fm.brakeTemp = fm.brakeTemp || [20, 20];
     for (let i = 0; i < 2; i++) fm.brakeTemp[i] = lerp(fm.brakeTemp[i], 20 + (fm.ctl.brake > 0 && fm.onGround ? fm.groundSpeed * 8 : 0), dt * (fm.ctl.brake ? 0.2 : 0.01));

@@ -106,6 +106,19 @@ export function cityMask(x, z) {
 }
 
 // ---------- التضاريس ----------
+// satellite base map (NASA Blue Marble NG) + land/water mask, lon 20..60E, lat 16..44N
+export const EARTH = { map: { value: null }, water: { value: null }, on: { value: 0 } };
+const GEO_GLSL = `
+uniform sampler2D uEarth; uniform sampler2D uWater; uniform float uEarthOn;
+vec2 geoUV(vec2 w) {
+  const float R = 6371000.0, P1 = ${(30.11149935 * Math.PI / 180).toFixed(9)}, L1 = ${(31.4139319 * Math.PI / 180).toFixed(9)};
+  float d = length(w) / R; float brg = atan(w.x, -w.y);
+  float sp = sin(P1) * cos(d) + cos(P1) * sin(d) * cos(brg);
+  float lat = asin(clamp(sp, -1.0, 1.0));
+  float lon = L1 + atan(sin(brg) * sin(d) * cos(P1), cos(d) - sin(P1) * sp);
+  return vec2((degrees(lon) - 20.0) / 40.0, (degrees(lat) - 16.0) / 28.0);
+}`;
+
 export function terrainMaterial(tex, holes = null, detail = true) {
   const mat = new THREE.MeshStandardMaterial({
     map: tex.sand.map, normalMap: tex.sand.normal, roughnessMap: tex.sand.rough,
@@ -114,6 +127,7 @@ export function terrainMaterial(tex, holes = null, detail = true) {
   mat.onBeforeCompile = (sh) => {
     sh.uniforms.rockMap = { value: tex.rock.map };
     sh.uniforms.uTexO = TEXO;
+    sh.uniforms.uEarth = EARTH.map; sh.uniforms.uWater = EARTH.water; sh.uniforms.uEarthOn = EARTH.on;
     if (holes) sh.uniforms.uHoles = { value: holes };
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec2 vWP;\nvarying vec3 vMask;\nuniform vec2 uTexO;')
@@ -122,7 +136,7 @@ export function terrainMaterial(tex, holes = null, detail = true) {
     const nm = THREE.ShaderChunk.normal_fragment_maps.replaceAll('vNormalMapUv', 'tUV');
     const rm = THREE.ShaderChunk.roughnessmap_fragment.replaceAll('vRoughnessMapUv', 'tUV');
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying vec2 vWP;\nvarying vec3 vMask;\nuniform sampler2D rockMap;\nuniform vec2 uTexO;' + (holes ? '\nuniform vec4 uHoles[6];' : ''))
+      .replace('#include <common>', '#include <common>\nvarying vec2 vWP;\nvarying vec3 vMask;\nuniform sampler2D rockMap;\nuniform vec2 uTexO;' + GEO_GLSL + (holes ? '\nuniform vec4 uHoles[6];' : ''))
       .replace('void main() {', 'void main() {\n vec2 tUV = vWP / 28.0;' + (holes ? `\n vec2 wpa = vWP + uTexO;\n if (abs(wpa.x - (${CX}.0)) < ${CH - 1500}.0 && abs(wpa.y - ${CZ}.0) < ${CH - 1500}.0) discard;\n for (int i = 0; i < 6; i++) { if (uHoles[i].z > 0.0 && distance(wpa, uHoles[i].xy) < uHoles[i].z - 50.0) discard; }` : ''))
       .replace('#include <color_fragment>', '')
       .replace('#include <map_fragment>', `
@@ -138,11 +152,30 @@ export function terrainMaterial(tex, holes = null, detail = true) {
         c = mix(c, urban, vMask.g * 0.85);
         vec3 green = vec3(0.16,0.24,0.09) * (0.7 + 0.6 * sB.g);
         c = mix(c, green, agri * (1.0 - vMask.g));
-        diffuseColor.rgb *= c * tint * 0.82;
+        vec3 cProc = c * tint * 0.82;
+        float wMask = 0.0;
+        if (uEarthOn > 0.5) {
+          vec2 euv = geoUV(vWP + uTexO);
+          if (euv.x > 0.0 && euv.x < 1.0 && euv.y > 0.0 && euv.y < 1.0) {
+            vec3 sat = texture2D(uEarth, euv).rgb;
+            // fine detail from the ground textures, normalised so the satellite colour stays the average
+            float dl = dot(sA.rgb * 0.55 + sB.rgb * 0.3 + sC.rgb * 0.15, vec3(0.333)) / 0.285;
+            float rkL = dot(rk, vec3(0.333)) / 0.2;
+            float det = mix(dl, rkL, clamp(vMask.r, 0.0, 1.0) * 0.5);
+            vec3 cs = sat * mix(1.0, det, 0.6) * 0.95;
+            cs = mix(cs, urban, vMask.g * 0.35);
+            wMask = smoothstep(0.35, 0.65, texture2D(uWater, euv).r);
+            // shallow coastal water lighter and greener, open sea deep blue
+            float shallow = 1.0 - smoothstep(0.65, 1.0, texture2D(uWater, euv).r);
+            vec3 sea = mix(vec3(0.004, 0.022, 0.045), vec3(0.02, 0.09, 0.10), shallow * 0.7);
+            cProc = mix(cs, sea, wMask);
+          }
+        }
+        diffuseColor.rgb *= cProc;
       `)
       .replace('#include <normal_fragment_begin>', nb)
-      .replace('#include <normal_fragment_maps>', nm)
-      .replace('#include <roughnessmap_fragment>', rm);
+      .replace('#include <normal_fragment_maps>', nm + '\n normal = normalize(mix(normal, nonPerturbedNormal, wMask));')
+      .replace('#include <roughnessmap_fragment>', rm + '\n roughnessFactor = mix(roughnessFactor, 0.5, wMask);');
   };
   if (!detail) { mat.normalMap = null; mat.roughnessMap = null; }
   return mat;
