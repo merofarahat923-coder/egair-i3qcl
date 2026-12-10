@@ -153,16 +153,21 @@ export function terrainMaterial(tex, holes = null, detail = true) {
         vec3 green = vec3(0.16,0.24,0.09) * (0.7 + 0.6 * sB.g);
         c = mix(c, green, agri * (1.0 - vMask.g));
         vec3 cProc = c * tint * 0.82;
-        float wMask = 0.0;
+        float wMask = 0.0, nearDetail = 1.0;
         if (uEarthOn > 0.5) {
           vec2 euv = geoUV(vWP + uTexO);
           if (euv.x > 0.0 && euv.x < 1.0 && euv.y > 0.0 && euv.y < 1.0) {
             vec3 sat = texture2D(uEarth, euv).rgb;
             // fine detail from the ground textures, normalised so the satellite colour stays the average
-            float dl = dot(sA.rgb * 0.55 + sB.rgb * 0.3 + sC.rgb * 0.15, vec3(0.333)) / 0.285;
+            // fine 28 m texture only close up (it tiles visibly from the air); larger scales further out
+            float nearF = 1.0 - smoothstep(350.0, 2500.0, length(vViewPosition));
+            vec3 dfar = texture2D(map, vWP / 1300.0 + 0.71).rgb * 0.5 + sB.rgb * 0.2 + sC.rgb * 0.3;
+            vec3 dmix = mix(dfar, sA.rgb * 0.55 + sB.rgb * 0.3 + sC.rgb * 0.15, nearF);
+            float dl = dot(dmix, vec3(0.333)) / 0.285;
             float rkL = dot(rk, vec3(0.333)) / 0.2;
-            float det = mix(dl, rkL, clamp(vMask.r, 0.0, 1.0) * 0.5);
-            vec3 cs = sat * mix(1.0, det, 0.6) * 0.95;
+            float det = mix(dl, rkL, clamp(vMask.r, 0.0, 1.0) * 0.5 * nearF);
+            vec3 cs = sat * mix(1.0, det, mix(0.3, 0.6, nearF)) * 0.95;
+            nearDetail = nearF;
             cs = mix(cs, urban, vMask.g * 0.35);
             wMask = smoothstep(0.35, 0.65, texture2D(uWater, euv).r);
             // shallow coastal water lighter and greener, open sea deep blue
@@ -174,7 +179,7 @@ export function terrainMaterial(tex, holes = null, detail = true) {
         diffuseColor.rgb *= cProc;
       `)
       .replace('#include <normal_fragment_begin>', nb)
-      .replace('#include <normal_fragment_maps>', nm + '\n normal = normalize(mix(normal, nonPerturbedNormal, wMask));')
+      .replace('#include <normal_fragment_maps>', nm + '\n normal = normalize(mix(normal, nonPerturbedNormal, max(wMask, 1.0 - nearDetail)));')
       .replace('#include <roughnessmap_fragment>', rm + '\n roughnessFactor = mix(roughnessFactor, 0.5, wMask);');
   };
   if (!detail) { mat.normalMap = null; mat.roughnessMap = null; }

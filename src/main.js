@@ -1078,7 +1078,7 @@ let accum = 0, simT = 0, simRate = 1, timeAcc = 0;
 const STEP = 1 / 240;
 
 // ---------------- auto-update: reload when a newer build is online ----------------
-const BUILD = 11;
+const BUILD = 12;
 fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then((r) => r.json()).then((v) => {
   if (v.build > BUILD && !running) location.replace(location.pathname + '?v=' + v.build);
 }).catch(() => {});
