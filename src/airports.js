@@ -132,5 +132,5 @@ export function planFlight(dep, arr) {
   const minutes = 12 /* taxi */ + 14 /* climb+descent overhead */ + (nm / cruiseKt) * 60;
   const tripFuel = 900 + nm * 5.6; // kg (A320-class approx)
   const fuel = Math.min(18700, Math.round((tripFuel + 2800) / 100) * 100);
-  return { dist, nm, cruiseFt, minutes, fuel };
+  return { dist, nm, cruiseFt, cruiseKt, minutes, fuel };
 }

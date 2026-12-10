@@ -978,7 +978,11 @@ function updateHUD(dt, s) {
   if (plan && depAp && arrAp) {
     const dRem = f.distToDest() / 1852;
     const gsKt = Math.max(f.groundSpeed * KT, 1);
-    const etaMin = f.onGround && f.groundSpeed < 30 && dRem > 20 ? plan.minutes : dRem / Math.max(gsKt, 250) * 60 + (dRem > 30 ? 8 : 0);
+    // before take-off: the flight plan time; airborne: the part still ahead at the planned cruise speed
+    // (the slow climb/descent speeds are not used for the whole remaining distance), plus approach time
+    const far = Math.max(dRem - 60, 0), nearNm = dRem - far;
+    const etaMin = f.onGround && f.groundSpeed < 30 && dRem > 20 ? plan.minutes
+      : far / Math.max(gsKt, plan.cruiseKt) * 60 + nearNm / Math.max(Math.min(gsKt, 260), 180) * 60 + (dRem > 30 ? 6 : 0);
     const eta = new Date(simNow().getTime() + etaMin * 60000);
     s.eta = localTimeString(arrAp.ap.tz, eta);
     $('flightBar').innerHTML = `<b>${depAp.ap.iata} → ${arrAp.ap.iata}</b> · ${Math.round(dRem)} NM · ETA ${s.eta} ${arrAp.ap.city}<br>${depAp.ap.city} ${localTimeString(depAp.ap.tz, simNow())} · ${arrAp.ap.city} ${localTimeString(arrAp.ap.tz, simNow())} · <span class="ph">${f.ap.on ? (f.ap.mode === 'NAV' ? (f.vnavPhase || 'NAV') : f.ap.mode) : f.onGround ? 'GROUND' : 'MANUAL'}</span>`;
